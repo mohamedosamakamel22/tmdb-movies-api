@@ -1,0 +1,82 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: tmdb_api
+    ports:
+      - '8080:8080'
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=tmdb_movies
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_TTL=300
+      - JWT_SECRET=${JWT_SECRET:-tmdb-movies-super-secret-jwt-key-2024}
+      - JWT_EXPIRES_IN=7d
+      - TMDB_API_KEY=${TMDB_API_KEY:-327d8b068000a5cc93896a42c0ac02ef}
+      - TMDB_READ_ACCESS_TOKEN=${TMDB_READ_ACCESS_TOKEN:-eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIzMjdkOGIwNjgwMDBhNWNjOTM4OTZhNDJjMGFjMDJlZiIsIm5iZiI6MTc3OTEyMjI3MS4xNDcsInN1YiI6IjZhMGI0MDVmMmJjZWFlNWE0ODVmYmVlMSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.MrEdI4fh_X176PsBPWfJE20oNimYx5IOCWdXZCjKwFA}
+      - TMDB_BASE_URL=https://api.themoviedb.org/3
+      - TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p
+      - SYNC_ON_STARTUP=true
+      - SYNC_PAGES=10
+      - API_PREFIX=api/v1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - tmdb_network
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: tmdb_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: tmdb_movies
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - tmdb_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: tmdb_redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - tmdb_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  tmdb_network:
+    driver: bridge
